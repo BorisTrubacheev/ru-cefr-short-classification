@@ -1,4 +1,4 @@
-"""Графики для LaTeX по основному разбиению. Запуск на CPU."""
+"""Графики для LaTeX по основному и строгому разбиениям. Запуск на CPU."""
 import csv
 from pathlib import Path
 
@@ -7,6 +7,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
+from sklearn.metrics import f1_score
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "results/analysis"
@@ -136,3 +137,55 @@ for ax, k in zip(axs, ["roberta_ce", "rubert_stable_ce"]):
     ax.set_xlabel("Прогноз")
 axs[0].set_ylabel("Разметка")
 save(fig, "errors")
+
+# На строгом разбиении сравниваются только три переобученных классификатора.
+strict = ROOT / "results/strict"
+models = ["roberta_ce", "rubert_stable_ce", "tfidf"]
+colors = [teal, navy, amber]
+fig, ax = plt.subplots(figsize=(8.4, 3.55))
+strict_scores = {}
+for k in models:
+    rows = read(strict / k / "metrics.csv")
+    assert [r["fold"] for r in rows] == ["0", "1", "2", "3", "4", "mean", "std"]
+    values = np.array([float(r["macro_f1"])*100 for r in rows[:6]])
+    np.testing.assert_allclose(values[:5].mean(), values[5])
+    strict_scores[k] = values
+best = np.maximum.reduce(list(strict_scores.values()))
+for i, (k, values) in enumerate(strict_scores.items()):
+    x = np.arange(6) + (i-1)*.2
+    ax.scatter(x, values, marker=["o", "s", "^"][i], s=48, color=colors[i], label=names[k])
+    for j in range(6):
+        ax.annotate(f"{values[j]:.2f}".replace(".", ","), (x[j], values[j]),
+                    xytext=(0, 7 if i == 2 or values[j] == best[j] else -14),
+                    textcoords="offset points", ha="center", color=colors[i], fontsize=9)
+ax.axvspan(4.5, 5.5, color="#EEF4F6", zorder=-1)
+ax.set_xticks(range(6), [f"Фолд {i}" for i in range(1, 6)] + ["Среднее"])
+ax.set(xlim=(-.55, 5.55), ylim=(36, 72), ylabel="Macro-F1, %")
+ax.grid(axis="y")
+ax.legend(loc="lower center", bbox_to_anchor=(.5, 1), frameon=False, ncol=3)
+save(fig, "strict_folds")
+
+# Сопоставление на одних и тех же 7 322 строках, без попарного сопоставления фолдов.
+fig, axs = plt.subplots(1, 2, figsize=(8.6, 3.6), sharey=True)
+for ax, k in zip(axs, models[:2]):
+    rows = read(strict / k / "predictions.csv")
+    assert len(rows) == len(corpus) and all(
+        int(r["row"]) == i and r["true"] == labels[int(corpus[i]["textbook-assigned cefr level"])-1]
+        for i, r in enumerate(rows))
+    current = 100*f1_score([r["true"] for r in rows], [r["pred"] for r in rows],
+                           labels=labels, average=None)
+    original = grid[order.index(k)]
+    for j, (v, w) in enumerate(zip(original, current)):
+        ax.plot([v, w], [j, j], color="#A1B3C4", lw=2)
+        ax.text(84, j, f"{w-v:+.2f}".replace(".", ","), ha="right", va="center", fontsize=9)
+    ax.scatter(original, range(6), marker="o", color=navy, label="Основное", zorder=3)
+    ax.scatter(current, range(6), marker="D", color=teal, label="Строгое", zorder=3)
+    ax.set_yticks(range(6), labels)
+    ax.set(xlim=(45, 85), ylim=(5.5, -.5), xlabel="F1, %")
+    ax.set_xticks([45, 55, 65, 75])
+    ax.set_title(names[k], fontsize=11)
+    ax.text(.99, 1.04, "Δ, п. п.", transform=ax.transAxes, ha="right", fontsize=9)
+    ax.grid(axis="x")
+fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", bbox_to_anchor=(.5, .99),
+           ncol=2, frameon=False)
+save(fig, "strict_levels")
