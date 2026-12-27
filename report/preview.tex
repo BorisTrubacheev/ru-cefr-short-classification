@@ -1,0 +1,55 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
+\usepackage{graphicx}
+\usepackage[english,russian]{babel}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{2em}
+\newcommand{\plotresult}[2]{%
+  \begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.98\linewidth]{figures/#1.png}
+  \caption{#2}\label{fig:#1}
+  \end{figure}}
+\newcommand{\projectauthor}{Трубачеев Борис Андреевич, группа S4201}
+\newcommand{\projectrepo}{https://github.com/BorisTrubacheev/ru-cefr-short-classification}
+\begin{document}
+\input{introduction}
+\subsection{Team}
+Проект выполнил \projectauthor. В работу вошли подготовка разбиений, реализация и обучение классификаторов, проверка пересечений текстов, статистическое сравнение и анализ ошибок.
+\input{related_work}
+\input{methods}
+\input{protocol}
+\input{results}
+\input{audit}
+\subsection{Проверка на строгом разбиении}
+
+При повторном обучении на более строгом разбиении состав исходного корпуса и настройки моделей сохранились. В таблице~\ref{tab:strict} приведены только завершённые серии из пяти фолдов. Для RuBERT Stable средняя абсолютная ошибка выросла с 0,4328 до 0,4611 ступени, а для TF-IDF с логистической регрессией с 0,6647 до 0,6744.
+
+\begin{table}[htbp]
+\centering
+\caption{Средний Macro-F1 и стандартное отклонение по пяти фолдам, \%. Изменение в процентных пунктах рассчитано до округления.}
+\label{tab:strict}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+Метод & Основное разбиение & Строгое разбиение & Изменение \\
+\hline
+TF-IDF + LR & $41{,}21\pm1{,}30$ & $40{,}21\pm0{,}80$ & $-1{,}00$ \\
+RuBERT Stable & $62{,}81\pm1{,}37$ & $60{,}45\pm2{,}39$ & $-2{,}36$ \\
+% Добавить RuRoBERTa-large после проверки всех пяти фолдов.
+\hline
+\end{tabular}
+\end{table}
+
+Повторное обучение изменило оценку сильнее, чем исключение 54 фрагментов из подсчёта метрик. При новом разбиении меняется состав и обучающих, и тестовых выборок. Поэтому величину снижения нельзя полностью приписать влиянию совпадающих фрагментов.
+
+\input{conclusion}
+\clearpage
+\raggedright
+\bibliographystyle{apalike}
+\bibliography{lit}
+\clearpage
+\input{appendix}
+\end{document}
