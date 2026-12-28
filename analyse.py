@@ -76,7 +76,7 @@ def check(name, y, folds):
     scores = []
     for k in range(5):
         test = folds == k
-        if name not in ("tfidf", "embedding_lr"):
+        if folder.name not in ("tfidf", "embedding_lr"):
             with np.load(folder / f"fold_{k}.npz") as data:
                 np.testing.assert_array_equal(data["values"], p[test])
         scores.append(evaluate(y[test], p[test]))

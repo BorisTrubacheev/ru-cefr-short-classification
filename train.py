@@ -60,7 +60,7 @@ def classifier(source, name, ordinal, pad_id):
     return model
 
 
-def run_fold(args, source, tokenizer, texts, labels, folds, k):
+def run_fold(args, source, tokenizer, texts, labels, folds, k, *, class_weights=None):
     set_seed(SEED + k)
     _, epochs, lr, batch, accum = CONFIG[args.model]
     torch.cuda.reset_peak_memory_stats()
@@ -72,6 +72,9 @@ def run_fold(args, source, tokenizer, texts, labels, folds, k):
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=0)
     train = np.flatnonzero(folds != k)
     test = np.flatnonzero(folds == k)
+    if class_weights is not None:
+        assert not args.ordinal and accum == 1
+        class_weights = torch.as_tensor(class_weights, dtype=torch.float32, device="cuda")
     scheduler = None
     if args.model == "rubert_stable":
         steps = epochs * math.ceil(len(train) / (batch * accum))
@@ -103,7 +106,7 @@ def run_fold(args, source, tokenizer, texts, labels, folds, k):
                     target = y[:, None] > torch.arange(5, device="cuda")
                     loss = F.binary_cross_entropy_with_logits(logits, target.float())
                 else:
-                    loss = F.cross_entropy(logits, y)
+                    loss = F.cross_entropy(logits, y, weight=class_weights)
                 (loss * len(idx) / len(step)).backward()
                 losses.append(loss.detach())
             torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)

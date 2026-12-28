@@ -1,4 +1,5 @@
 """Отдельная очередь на строгих фолдах. Повторный запуск продолжает с границы фолда."""
+import argparse
 import gc
 import hashlib
 import re
@@ -13,7 +14,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import make_pipeline
 
-from baseline import DATA, ROOT, SEED, load_data, metrics, report, write_csv
+from baseline import DATA, ROOT, SEED, LEVELS, load_data, metrics, report, write_csv
 
 OUT = ROOT / "results" / "strict"
 
@@ -62,36 +63,55 @@ def split(texts, y):
     return folds
 
 
+def inverse_weights(train_y):
+    counts = np.bincount(train_y, minlength=len(LEVELS))
+    assert np.all(counts > 0)
+    return len(train_y) / (len(LEVELS) * counts)
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--weighted", action="store_true", help="Только RuRoBERTa с весами классов")
+    parser.add_argument("--retrain", action="store_true", help="Пересчитать выбранный протокол с нуля")
+    opts = parser.parse_args()
     texts, y = load_data()
     folds = split(texts, y)
     pred = np.full_like(y, -1)
-    for k in range(5):
-        test = folds == k
-        model = make_pipeline(TfidfVectorizer(), LogisticRegression(max_iter=1000))
-        model.fit(texts[~test], y[~test])
-        pred[test] = model.predict(texts[test])
-    report("strict/tfidf", y, pred, folds)
+    if not opts.weighted:
+        for k in range(5):
+            test = folds == k
+            model = make_pipeline(TfidfVectorizer(), LogisticRegression(max_iter=1000))
+            model.fit(texts[~test], y[~test])
+            pred[test] = model.predict(texts[test])
+        report("strict/tfidf", y, pred, folds)
 
     import train
-    version = hashlib.sha256(Path(__file__).read_bytes() + Path(train.__file__).read_bytes()
-                             + folds.tobytes()).hexdigest()
-    for name in ("rubert_stable", "roberta"):
+    source_code = Path(__file__).read_bytes() + Path(train.__file__).read_bytes()
+    version = hashlib.sha256(source_code.replace(b"\r\n", b"\n") + folds.tobytes()
+                             + bytes([opts.weighted])).hexdigest()
+    models = ("roberta",) if opts.weighted else ("rubert_stable", "roberta")
+    for name in models:
         print("Starting", name, train.CONFIG[name], flush=True)
         source = ROOT / "models" / ("rubert" if name == "rubert_stable" else name)
         tok = train.AutoTokenizer.from_pretrained(source, local_files_only=True)
         args = SimpleNamespace(model=name, ordinal=False, smoke=False)
-        dest = OUT / (name + "_ce")
+        dest = OUT / (name + ("_weighted" if opts.weighted else "_ce"))
         dest.mkdir(exist_ok=True)
+        if opts.weighted:
+            weights = [inverse_weights(y[folds != k]) for k in range(5)]
+            write_csv(dest / "weights.csv", ["fold", *LEVELS],
+                      [[k, *w] for k, w in enumerate(weights)])
         pred.fill(-1)
         for k in range(5):
             saved = dest / f"fold_{k}.npz"
-            if saved.exists():
+            if saved.exists() and not opts.retrain:
                 with np.load(saved) as prev:
-                    assert prev["version"].item() == version
+                    if prev["version"].item() != version:
+                        raise ValueError(f"{saved}: версия отличается. Для нового обучения в отдельной копии используйте --retrain")
                     values = prev["values"]
             else:
-                values = train.run_fold(args, source, tok, texts, y, folds, k)
+                values = train.run_fold(args, source, tok, texts, y, folds, k,
+                                        class_weights=weights[k] if opts.weighted else None)
                 tmp = saved.with_suffix(".tmp.npz")
                 np.savez(tmp, values=values, version=version)
                 tmp.replace(saved)
@@ -101,7 +121,7 @@ def main():
             pred[test] = values
             print(name, k, metrics(y[test], pred[test]), flush=True)
         report("strict/" + dest.name, y, pred, folds)
-    print("Completed 15/15")
+    print("Completed weighted 5/5" if opts.weighted else "Completed 15/15")
 
 
 if __name__ == "__main__":

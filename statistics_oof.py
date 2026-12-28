@@ -1,4 +1,4 @@
-"""Парные сравнения на основном разбиении по сохранённым предсказаниям."""
+"""Воспроизведение парных сравнений на основном и строгом разбиениях."""
 import csv
 import os
 from itertools import combinations
@@ -11,7 +11,7 @@ from scipy.sparse import csr_matrix
 from scipy.stats import binomtest
 from sklearn.metrics import precision_recall_fscore_support
 
-from analyse import NAMES, PAIRS, RESULTS
+from analyse import NAMES, PAIRS, RESULTS, check
 from baseline import DATA, LEVELS, SEED, load_data, write_csv
 
 OUT = RESULTS / "statistics"
@@ -19,19 +19,9 @@ COMPARISONS = [("rubert_stable_ce", "roberta_ce"), *PAIRS]
 B = 10_000
 
 
-def load_predictions(name, y, folds):
-    with (RESULTS / name / "predictions.csv").open(encoding="utf-8") as src:
-        rows = list(csv.DictReader(src))
-    assert len(rows) == len(y)
-    codes = {label: i for i, label in enumerate(LEVELS)}
-    assert all(int(r["row"]) == i and int(r["fold"]) == folds[i] and
-               codes[r["true"]] == y[i] for i, r in enumerate(rows))
-    return np.array([codes[r["pred"]] for r in rows])
-
-
 def metrics_from_counts(counts):
     # Оси — выборка, модель, истинный класс, предсказание.
-    cm = counts.reshape(len(counts), len(NAMES), 6, 6)
+    cm = counts.reshape(len(counts), -1, 6, 6)
     assert (cm.sum(axis=3) > 0).all()
     f1 = 2 * np.diagonal(cm, axis1=2, axis2=3) / (cm.sum(axis=2) + cm.sum(axis=3))
     distance = np.abs(np.subtract.outer(np.arange(6), np.arange(6)))
@@ -39,18 +29,20 @@ def metrics_from_counts(counts):
     return np.stack((f1.mean(axis=2)*100, mae), axis=2)
 
 
-def bootstrap(y, predictions, folds, groups):
+def bootstrap(y, preds, folds, groups):
     rng = np.random.default_rng(SEED)
-    samples = np.zeros((B, len(NAMES), 2))
+    predictions = np.column_stack(list(preds.values()))
+    m = len(preds)
+    samples = np.zeros((B, m, 2))
     scores = []
     for k in range(5):
         test = folds == k
         _, owner = np.unique(groups[test], return_inverse=True)
         n = owner.max() + 1
         # Столбец разреженной матрицы содержит вклад всей группы во все матрицы ошибок.
-        cells = (36*np.arange(len(NAMES)) + 6*y[test, None] + predictions[test]).ravel()
-        counts = csr_matrix((np.ones(len(cells)), (cells, owner.repeat(len(NAMES)))),
-                            shape=(36*len(NAMES), n))
+        cells = (36*np.arange(m) + 6*y[test, None] + predictions[test]).ravel()
+        counts = csr_matrix((np.ones(len(cells)), (cells, owner.repeat(m))),
+                            shape=(36*m, n))
         scores.append(metrics_from_counts(np.asarray(counts.sum(axis=1)).T)[0])
         for start in range(0, B, 200):
             batch = samples[start:start+200]
@@ -59,16 +51,16 @@ def bootstrap(y, predictions, folds, groups):
                                   minlength=len(batch)*n).reshape(len(batch), n)
             batch += metrics_from_counts((counts @ weights.T).T) / 5
     scores = np.stack(scores, axis=1)
-    for name, score in zip(NAMES, scores):
+    for name, score in zip(preds, scores):
         saved = np.loadtxt(RESULTS/name/"metrics.csv", delimiter=",", skiprows=1,
                            usecols=(1, 3), max_rows=5)
         np.testing.assert_allclose(score, saved * [100, 1])
-    return dict(zip(NAMES, scores)), dict(zip(NAMES, samples.swapaxes(0, 1)))
+    return dict(zip(preds, scores)), dict(zip(preds, samples.swapaxes(0, 1)))
 
 
-def comparisons(y, preds, scores, samples):
+def comparisons(y, preds, scores, samples, pairs, path):
     rows = []
-    for a, b in COMPARISONS:
+    for a, b in pairs:
         delta = scores[b] - scores[a]
         lo, hi = np.quantile(samples[b] - samples[a], [0.025, 0.975], axis=0)
         only_a = np.count_nonzero((preds[a] == y) & (preds[b] != y))
@@ -76,12 +68,12 @@ def comparisons(y, preds, scores, samples):
         p = binomtest(only_a, only_a+only_b).pvalue if only_a + only_b else 1.0
         rows.append([a, b, delta[:, 0].mean(), lo[0], hi[0], delta[:, 1].mean(), lo[1], hi[1],
                      sum(delta[:, 0] > 0), only_a, only_b, p])
-    # Пошаговая поправка Холма для семи тестов Мак-Немара.
+    # Поправка Холма внутри каждого протокола.
     last = 0.0
     for i, row in enumerate(sorted(rows, key=lambda x: x[-1])):
         last = min(1.0, max(last, row[-1] * (len(rows)-i)))
         row.append(last)
-    write_csv(OUT/"pairs.csv", ["a", "b", "delta_macro_pp", "lo_pp", "hi_pp", "delta_mae",
+    write_csv(path, ["a", "b", "delta_macro_pp", "lo_pp", "hi_pp", "delta_mae",
               "lo_mae", "hi_mae", "wins_b_macro", "correct_only_a", "correct_only_b",
               "mcnemar_raw", "mcnemar_holm"], rows)
     return rows
@@ -125,18 +117,62 @@ def describe(texts, y, preds, scores):
               sorted(resources, key=lambda row: -row[1]))
 
 
+def class_rows(name, fold, y, p):
+    pr, rc, f1, n = precision_recall_fscore_support(y, p, labels=range(6), zero_division=0)
+    for i, level in enumerate(LEVELS):
+        yield [name, fold, level, n[i], (p == i).sum(), ((p == i) & (y == i)).sum(),
+               pr[i], rc[i], f1[i], (np.abs(p[y == i] - i) >= 2).sum()]
+
+
+def strict_results(texts, y):
+    from strict import split, inverse_weights
+    root = RESULTS / "strict"
+    ids, groups, folds = np.loadtxt(root/"folds.csv", delimiter=",", skiprows=1,
+                                    dtype=int, unpack=True)
+    np.testing.assert_array_equal(ids, np.arange(len(y)))
+    np.testing.assert_array_equal(split(texts, y), folds)
+    methods = ["tfidf", "rubert_stable_ce", "roberta_ce"]
+    pairs = [("strict/rubert_stable_ce", "strict/roberta_ce")]
+    weighted = root/"roberta_weighted"
+    if (weighted/"metrics.csv").exists():
+        weights = np.loadtxt(weighted/"weights.csv", delimiter=",", skiprows=1)
+        np.testing.assert_allclose(weights, [[k, *inverse_weights(y[folds != k])] for k in range(5)])
+        methods.append("roberta_weighted")
+        pairs.append(("strict/roberta_ce", "strict/roberta_weighted"))
+    preds, classes = {}, []
+    for name in methods:
+        p, _ = check("strict/" + name, y, folds)
+        preds["strict/" + name] = p
+        classes.extend(class_rows(name, "all", y, p))
+        for k in range(5):
+            mask = folds == k
+            classes.extend(class_rows(name, k, y[mask], p[mask]))
+    scores, samples = bootstrap(y, preds, folds, groups)
+    comparisons(y, preds, scores, samples, pairs, OUT/"strict_pairs.csv")
+    write_csv(OUT/"strict_classes.csv", CLASS_FIELDS, classes)
+    print("Strict verified:", len(methods)*5, "folds,", len(y)*len(methods), "predictions")
+
+
+CLASS_FIELDS = ["model", "fold", "level", "true_n", "pred_n", "tp", "precision",
+                "recall", "f1", "off2plus_n"]
+
+
 def main():
     texts, y = load_data()
     ids, groups, folds = np.loadtxt(DATA/"folds.csv", delimiter=",", skiprows=1,
                                     dtype=int, unpack=True)
     np.testing.assert_array_equal(ids, np.arange(len(y)))
     assert set(folds) == set(range(5)) and len(set(zip(groups, folds))) == len(set(groups))
-    preds = {name: load_predictions(name, y, folds) for name in NAMES}
-    scores, samples = bootstrap(y, np.column_stack(list(preds.values())), folds, groups)
-    rows = comparisons(y, preds, scores, samples)
+    preds = {name: check(name, y, folds)[0] for name in NAMES}
+    scores, samples = bootstrap(y, preds, folds, groups)
+    rows = comparisons(y, preds, scores, samples, COMPARISONS, OUT/"pairs.csv")
+    write_csv(OUT/"ordinal_classes.csv", CLASS_FIELDS,
+              (row for a, b in PAIRS if b.endswith("_ordinal") for name in (a, b)
+               for row in class_rows(name, "all", y, preds[name])))
     describe(texts, y, preds, scores)
     for row in rows:
         print(*row)
+    strict_results(texts, y)
 
 
 if __name__ == "__main__":

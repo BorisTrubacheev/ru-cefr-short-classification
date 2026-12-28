@@ -189,3 +189,31 @@ for ax, k in zip(axs, models[:2]):
 fig.legend(*axs[0].get_legend_handles_labels(), loc="lower center", bbox_to_anchor=(.5, .99),
            ncol=2, frameon=False)
 save(fig, "strict_levels")
+
+stats = ROOT / "results/statistics"
+per_fold = read(stats / "strict_classes.csv")
+fig, axs = plt.subplots(1, 2, figsize=(9, 3.1), sharey=True)
+for ax, k in zip(axs, models[:2]):
+    table = {(int(r["fold"]), r["level"]): 100*float(r["f1"])
+             for r in per_fold if r["model"] == k and r["fold"] != "all"}
+    arr = np.array([[table[j, level] for level in labels] for j in range(5)])
+    np.testing.assert_allclose(arr.mean(1), strict_scores[k][:5])
+    heat(ax, arr, [f"Фолд {j}" for j in range(1, 6)], names[k], 0, 80)
+save(fig, "strict_by_fold")
+
+rows = read(stats / "ordinal_classes.csv")
+fig, ax = plt.subplots(figsize=(8.6, 3.5))
+for i, (k, title, color) in enumerate([("roberta_ce", "Обычная", navy),
+                                       ("roberta_ordinal", "Порядковая", teal)]):
+    pred = {r["level"]: int(r["pred_n"]) for r in rows if r["model"] == k}
+    heights = [pred[level] for level in labels]
+    assert sum(heights) == len(corpus)
+    bars = ax.bar(np.arange(6)+i*.30, heights, width=.28, label=title, color=color)
+    ax.bar_label(bars, padding=3, fontsize=9)
+ax.scatter(np.arange(6)-.28, counts, marker="_", s=290, linewidths=2.8,
+           color=amber, zorder=3, label="Разметка")
+ax.set_xticks(range(6), labels)
+ax.set(ylabel="Число фрагментов", ylim=(0, 3000))
+ax.legend(loc="lower center", bbox_to_anchor=(.5, 1), frameon=False, ncol=3)
+ax.grid(axis="y")
+save(fig, "ordinal_counts")
