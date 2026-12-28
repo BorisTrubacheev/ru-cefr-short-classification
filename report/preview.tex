@@ -6,18 +6,23 @@
 \usepackage[english,russian]{babel}
 \usepackage[hidelinks]{hyperref}
 \setlength{\emergencystretch}{2em}
-\newcommand{\plotresult}[2]{%
-  \begin{figure}[htbp]
+\renewcommand{\floatpagefraction}{.80}
+\renewcommand{\topfraction}{.87}
+\renewcommand{\bottomfraction}{.75}
+\renewcommand{\textfraction}{.12}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{6pt}
+\newcommand{\plotresult}[3][.98]{%
+  \begin{figure}[!htbp]
   \centering
-  \includegraphics[width=.98\linewidth]{figures/#1.png}
-  \caption{#2}\label{fig:#1}
+  \includegraphics[width=#1\linewidth]{figures/#2.png}
+  \caption{#3}\label{fig:#2}
   \end{figure}}
 \newcommand{\projectauthor}{Трубачеев Борис Андреевич, группа S4201}
 \newcommand{\projectrepo}{https://github.com/BorisTrubacheev/ru-cefr-short-classification}
 \begin{document}
 \input{introduction}
-\subsection{Вклад автора}
-Автор подготовил разбиения корпуса, реализовал и обучил классификаторы, проверил пересечения между обучающими и тестовыми выборками, провёл статистическое сравнение моделей и проанализировал ошибки.
 \input{related_work}
 \input{methods}
 \input{protocol}
@@ -25,7 +30,7 @@
 \input{audit}
 \subsection{Проверка на строгом разбиении}
 
-На строгом разбиении все три классификатора прошли повторное обучение на пяти фолдах. Для каждого из 7\,322 фрагментов получено по одному отложенному предсказанию каждой модели. Порядок моделей по среднему Macro-F1 сохранился (табл.~\ref{tab:strict}). У RuRoBERTa-large значение метрики снизилось на 1,50 процентного пункта, у RuBERT Stable на 2,36, у TF-IDF с логистической регрессией на 1,00.
+После повторного обучения на строгих фолдах порядок моделей по среднему Macro-F1 сохранился (табл.~\ref{tab:strict}). У RuRoBERTa-large показатель снизился на 1,50 процентного пункта, у RuBERT Stable на 2,36, у TF-IDF с логистической регрессией на 1,00.
 
 \begin{table}[htbp]
 \centering
@@ -96,9 +101,12 @@ RuRoBERTa-large опередила RuBERT Stable по среднему Macro-F1 
 
 \input{conclusion}
 \clearpage
+\begingroup
+\small
 \raggedright
 \bibliographystyle{apalike}
 \bibliography{lit}
+\endgroup
 \clearpage
 \input{appendix}
 \end{document}
