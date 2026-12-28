@@ -1,6 +1,6 @@
 # RU-CEFR-Short · Оценка сложности русских текстов
 
-[Результаты 12 моделей](results/analysis/report.md) · [Отчёт LaTeX](report/preview.tex) · [Воспроизведение](docs/reproduction.md) · [Аудит данных](results/audit/report.md)
+**[Читать отчёт (PDF)](report/ru-cefr-short.pdf)** · [Исходники LaTeX](report/preview.tex) · [Результаты 12 моделей](results/analysis/report.md) · [Воспроизведение](docs/reproduction.md) · [Аудит данных](results/audit/report.md)
 
 Можно ли по короткому отрывку определить, для какого уровня владения русским языком предназначен учебный материал? В работе сопоставлены TF-IDF, RuBERT, RuRoBERTa и Qwen3 на **7 322 фрагментах** с шестью метками от A1 до C2.
 
