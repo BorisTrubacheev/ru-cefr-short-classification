@@ -13,7 +13,7 @@ from sklearn.metrics import f1_score, mean_absolute_error
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import make_pipeline
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 URL = "https://raw.githubusercontent.com/Digital-Pushkin-Lab/RU-CEFR-Short/main/ru_cefr_short.csv"
 SHA256 = "d8ebca627a2988fdb27262e60731b96c9cc5604b0ca0d5532c29574a4d6d4547"

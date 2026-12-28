@@ -14,7 +14,7 @@
 
 ## Что различается при обучении
 
-Сверены [§4.1 и §5.1 статьи](https://aclanthology.org/2026.lrec-1.84.pdf#page=4), [приложение B](https://aclanthology.org/2026.lrec-1.84.pdf#page=10), [train.py](../train.py), [baseline.py](../baseline.py) и [strict.py](../strict.py).
+Сверены [§4.1 и §5.1 статьи](https://aclanthology.org/2026.lrec-1.84.pdf#page=4), [приложение B](https://aclanthology.org/2026.lrec-1.84.pdf#page=10), [train.py](../scripts/train.py), [baseline.py](../scripts/baseline.py) и [strict.py](../scripts/strict.py).
 
 | Параметр | Статья | Проект |
 |---|---|---|

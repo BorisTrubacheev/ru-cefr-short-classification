@@ -9,7 +9,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from sklearn.metrics import f1_score
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "results/analysis"
 OUT = ROOT / "report/figures"
 OUT.mkdir(parents=True, exist_ok=True)

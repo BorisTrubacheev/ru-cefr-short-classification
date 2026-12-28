@@ -9,7 +9,8 @@ from pathlib import Path
 import requests
 from huggingface_hub import model_info, snapshot_download
 
-ROOT = Path(__file__).resolve().parent
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
 RESULTS = ROOT / "results"
 REVISIONS = {
     4: "906bfd4b4dc7f14ee4320094d8b41684abff8539",
@@ -78,7 +79,7 @@ def train(size):
     name = f"qwen{size}"
     with (RESULTS / f"{name}_ce.log").open("a", encoding="utf-8") as log:
         for flag in ["--smoke", "--resume"]:
-            code = subprocess.call([sys.executable, "-u", "train.py", name, flag],
+            code = subprocess.call([sys.executable, "-u", SCRIPTS / "train.py", name, flag],
                                    cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
             if code:
                 break

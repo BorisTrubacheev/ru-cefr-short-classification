@@ -9,7 +9,8 @@ import time
 
 import psutil
 
-ROOT = Path(__file__).resolve().parent
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
 RESULTS = ROOT / "results"
 JOBS = ("qwen4_ce", "qwen8_ce", "qwen4_ordinal")
 
@@ -25,14 +26,14 @@ def complete(name):
 
 
 def update():
-    code = subprocess.call([sys.executable, "-u", "analyse.py"], cwd=ROOT)
+    code = subprocess.call([sys.executable, "-u", SCRIPTS / "analyse.py"], cwd=ROOT)
     log(f"Analysis exit={code}")
     return code
 
 
 def run(name):
     model, head = name.split("_")
-    args = [sys.executable, "-u", "train.py", model]
+    args = [sys.executable, "-u", SCRIPTS / "train.py", model]
     if head == "ordinal":
         args.append("--ordinal")
     log(f"Starting {name}")
